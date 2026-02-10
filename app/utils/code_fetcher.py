@@ -362,6 +362,68 @@ class CodeFetcher:
 
         return file_paths
 
+    def filter_diff_by_file(self, diff_content: str, target_file: str) -> Optional[str]:
+        """
+        Filter diff content to only include changes for a specific file.
+
+        This is useful when explaining changes to a specific file within a PR
+        that has multiple files changed.
+
+        Args:
+            diff_content: Full git diff content
+            target_file: Path of the file to filter for (e.g., "app/main.py")
+
+        Returns:
+            Filtered diff containing only changes for the target file,
+            or None if the file was not found in the diff
+
+        Example:
+            >>> fetcher.filter_diff_by_file(full_diff, "src/utils.py")
+            "diff --git a/src/utils.py b/src/utils.py\\n..."
+        """
+        if not diff_content or not target_file:
+            return None
+
+        # Normalize target file path (remove leading slashes)
+        target_file = target_file.lstrip("/")
+
+        lines = diff_content.split("\n")
+        filtered_lines: list[str] = []
+        in_target_file = False
+
+        for line in lines:
+            # Check for diff header indicating a new file section
+            if line.startswith("diff --git"):
+                # Check if this is the target file
+                # Format: diff --git a/path/to/file b/path/to/file
+                in_target_file = (
+                    f"a/{target_file}" in line or
+                    f"b/{target_file}" in line
+                )
+
+            if in_target_file:
+                filtered_lines.append(line)
+
+        if not filtered_lines:
+            logger.warning(
+                f"File '{target_file}' not found in diff",
+                extra={"extra_fields": {"target_file": target_file}},
+            )
+            return None
+
+        result = "\n".join(filtered_lines)
+        logger.info(
+            f"Filtered diff for '{target_file}': {len(filtered_lines)} lines",
+            extra={
+                "extra_fields": {
+                    "target_file": target_file,
+                    "filtered_lines": len(filtered_lines),
+                    "original_lines": len(lines),
+                }
+            },
+        )
+        return result
+
     def truncate_content(
         self,
         content: str,

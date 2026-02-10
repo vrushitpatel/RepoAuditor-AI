@@ -24,9 +24,9 @@ An advanced AI-powered code review system with LangGraph multi-agent orchestrati
 
 - **`/fix-security-issues`** - Scan → Fix → Test → Create PR workflow
 - **`/comprehensive-review`** - Parallel security/performance/quality analysis
-<!-- - **`/auto-fix`** - Detect bugs → Generate fixes + tests → Create PR
+- **`/auto-fix`** - Detect bugs → Generate fixes + tests → Create PR
 - **`/optimize`** - Auto-format/lint with rollback on test failure
-- **`/incremental-review`** - Smart file tracking across commits -->
+- **`/incremental-review`** - Smart file tracking across commits
 
 ### Rate Limits
 

@@ -4,12 +4,18 @@ This module implements handlers for slash commands like /explain, /review, /help
 that can be triggered via GitHub PR comments.
 """
 
+import asyncio
 from typing import Dict, Any, Optional
 from datetime import datetime
 
 from github import GithubException
 
 from app.agents.explainer import ExplainerAgent
+from app.exceptions import (
+    GitHubError,
+    AIError,
+    CommandExecutionError,
+)
 from app.agents.cicd_generator import CICDGenerator
 from app.integrations.github_client import GitHubClient
 from app.integrations.gemini_client import GeminiClient
@@ -152,61 +158,104 @@ async def handle_explain_command(event: IssueCommentEvent) -> None:
             }
         )
 
-    except Exception as e:
+    except GithubException as e:
         error_context = extract_error_context(e, repo_name, pr_number)
+        error_context["error_type"] = "GitHubError"
+        error_context["github_status"] = getattr(e, "status", None)
 
         logger.error(
-            f"Failed to handle /explain command: {e}",
+            f"GitHub API error in /explain command: {e}",
             exc_info=True,
             extra={"extra_fields": error_context}
         )
+        await _post_explain_error(repo_name, pr_number, installation_id, file_reference, e)
 
-        # Post error comment with personality
+    except asyncio.TimeoutError:
+        error_context = {"repo": repo_name, "pr_number": pr_number, "error_type": "TimeoutError"}
+
+        logger.error(
+            f"Timeout in /explain command for {repo_name}#{pr_number}",
+            extra={"extra_fields": error_context}
+        )
+        await _post_explain_error(repo_name, pr_number, installation_id, file_reference,
+                                  TimeoutError("Request timed out"))
+
+    except (ValueError, KeyError) as e:
+        error_context = extract_error_context(e, repo_name, pr_number)
+        error_context["error_type"] = type(e).__name__
+
+        logger.error(
+            f"Data error in /explain command: {e}",
+            exc_info=True,
+            extra={"extra_fields": error_context}
+        )
+        await _post_explain_error(repo_name, pr_number, installation_id, file_reference, e)
+
+    except Exception as e:
+        error_context = extract_error_context(e, repo_name, pr_number)
+        error_context["error_type"] = type(e).__name__
+
+        logger.error(
+            f"Unexpected error in /explain command: {e}",
+            exc_info=True,
+            extra={"extra_fields": error_context}
+        )
+        await _post_explain_error(repo_name, pr_number, installation_id, file_reference, e)
+
+
+async def _post_explain_error(
+    repo_name: str,
+    pr_number: int,
+    installation_id: int,
+    file_reference: Optional[str],
+    error: Exception
+) -> None:
+    """Post error comment for /explain command."""
+    try:
+        github_client = GitHubClient()
+
+        # Get list of changed files to help user
         try:
-            github_client = GitHubClient()
+            pr_diff = github_client.get_pr_diff(
+                repo_name=repo_name,
+                pr_number=pr_number,
+                installation_id=installation_id,
+            )
+            from app.utils.code_fetcher import CodeFetcher
+            fetcher = CodeFetcher(github_client)
+            changed_files = fetcher.extract_changed_files_from_diff(pr_diff)
+            files_list = "\n".join(f"- `{f}`" for f in changed_files[:10])
+        except (GithubException, ValueError, KeyError):
+            changed_files = []
+            files_list = ""
 
-            # Get list of changed files to help user
-            try:
-                pr_diff = github_client.get_pr_diff(
-                    repo_name=repo_name,
-                    pr_number=pr_number,
-                    installation_id=installation_id,
-                )
-                from app.utils.code_fetcher import CodeFetcher
-                fetcher = CodeFetcher(github_client)
-                changed_files = fetcher.extract_changed_files_from_diff(pr_diff)
-                files_list = "\n".join(f"- `{f}`" for f in changed_files[:10])
-            except:
-                changed_files = []
-                files_list = ""
-
-            error_comment = f"""## ❌ Oops! Couldn't Find That File
+        error_comment = f"""## ❌ Oops! Couldn't Find That File
 
 Hey! I tried to explain **`{file_reference or 'the PR'}`**, but couldn't locate it.
 
 **The issue:**
 ```
-{str(e)}
+{str(error)}
 ```
 
 **Quick fixes to try:**
 """
 
-            if changed_files:
-                error_comment += f"""
+        if changed_files:
+            error_comment += f"""
 **Files in this PR:**
 {files_list}
 
 Try one of these instead! For example: `/explain {changed_files[0]}`
 """
-            else:
-                error_comment += """
+        else:
+            error_comment += """
 - Double-check the file path (case-sensitive!)
 - Make sure the file exists in this branch
 - Try `/explain` without a file name to explain the whole PR
 """
 
-            error_comment += """
+        error_comment += """
 **Pro Tips:**
 - Use tab completion in your file explorer to get the exact path
 - File paths are relative to the repo root (no leading `/`)
@@ -214,14 +263,19 @@ Try one of these instead! For example: `/explain {changed_files[0]}`
 
 *Need help? Just ask!* 💬
 """
-            github_client.post_pr_comment(
-                repo_name=repo_name,
-                pr_number=pr_number,
-                body=error_comment,
-                installation_id=installation_id
-            )
-        except Exception as post_error:
-            logger.error(f"Failed to post error comment: {post_error}")
+        github_client.post_pr_comment(
+            repo_name=repo_name,
+            pr_number=pr_number,
+            body=error_comment,
+            installation_id=installation_id
+        )
+    except GithubException as post_error:
+        logger.error(f"Failed to post error comment (GitHub API error): {post_error}")
+    except Exception as post_error:
+        logger.error(
+            f"Failed to post error comment: {post_error}",
+            extra={"extra_fields": {"error_type": type(post_error).__name__}}
+        )
 
 
 # ============================================================================

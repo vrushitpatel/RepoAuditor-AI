@@ -291,9 +291,18 @@ class ExplainerAgent:
 
             # Filter diff if specific file requested
             if specific_file:
-                # TODO: Filter diff to only show specific file
-                # For now, just include the whole diff with a note
-                pass
+                filtered_diff = self.code_fetcher.filter_diff_by_file(diff_content, specific_file)
+                if filtered_diff:
+                    diff_content = filtered_diff
+                    logger.info(
+                        f"Filtered diff to show only {specific_file}",
+                        extra={"extra_fields": {"file": specific_file}},
+                    )
+                else:
+                    logger.warning(
+                        f"Could not filter diff for {specific_file}, using full diff",
+                        extra={"extra_fields": {"file": specific_file}},
+                    )
 
             # Truncate if too large
             diff_content = self.code_fetcher.truncate_content(diff_content)

@@ -4,7 +4,8 @@ import json
 import re
 from typing import Any, Dict
 
-from fastapi import APIRouter, BackgroundTasks, Header, Request
+from fastapi import APIRouter, BackgroundTasks, Header, HTTPException, Request
+from pydantic import ValidationError as PydanticValidationError
 
 from app.models.webhook_events import (
     IssueCommentEvent,
@@ -20,6 +21,10 @@ from app.utils.helpers import (
     validate_webhook_payload,
 )
 from app.config import settings
+from app.exceptions import (
+    WebhookSignatureError,
+    WebhookPayloadError,
+)
 
 logger = setup_logger(__name__)
 
@@ -109,8 +114,21 @@ async def handle_github_webhook(
     # Verify webhook signature (raises HTTPException if invalid)
     try:
         body = await verify_github_signature(request, x_hub_signature_256)
+    except HTTPException:
+        # Re-raise HTTP exceptions (e.g., 401 Unauthorized)
+        raise
+    except (WebhookSignatureError, ValueError) as e:
+        logger.error(
+            f"Signature verification failed: {e}",
+            extra={"extra_fields": {"error_type": type(e).__name__}},
+        )
+        return {"status": "error", "message": "Signature verification failed"}
     except Exception as e:
-        logger.error(f"Signature verification failed: {e}")
+        logger.error(
+            f"Unexpected error during signature verification: {e}",
+            exc_info=True,
+            extra={"extra_fields": {"error_type": type(e).__name__}},
+        )
         return {"status": "error", "message": "Signature verification failed"}
 
     # Parse JSON payload
@@ -153,13 +171,40 @@ async def handle_github_webhook(
             await handle_review_comment_event(payload, background_tasks)
         else:
             logger.info(f"Ignoring unsupported event type: {x_github_event}")
-    except Exception as e:
+    except PydanticValidationError as e:
         logger.error(
-            f"Error handling {x_github_event} event: {e}",
+            f"Validation error handling {x_github_event} event: {e}",
             exc_info=True,
             extra={
                 "extra_fields": {
                     "event_type": x_github_event,
+                    "error_type": "ValidationError",
+                    "error_count": e.error_count(),
+                }
+            },
+        )
+        return {"status": "received", "note": "Validation error logged"}
+    except (ValueError, KeyError, TypeError) as e:
+        logger.error(
+            f"Data error handling {x_github_event} event: {e}",
+            exc_info=True,
+            extra={
+                "extra_fields": {
+                    "event_type": x_github_event,
+                    "error_type": type(e).__name__,
+                    "error": str(e),
+                }
+            },
+        )
+        return {"status": "received", "note": "Data error logged"}
+    except Exception as e:
+        logger.error(
+            f"Unexpected error handling {x_github_event} event: {e}",
+            exc_info=True,
+            extra={
+                "extra_fields": {
+                    "event_type": x_github_event,
+                    "error_type": type(e).__name__,
                     "error": str(e),
                 }
             },
@@ -187,11 +232,18 @@ async def handle_pull_request_event(
     """
     try:
         event = PullRequestEvent(**payload)
-    except Exception as e:
+    except PydanticValidationError as e:
         logger.error(
-            f"Failed to parse pull request event: {e}",
+            f"Failed to parse pull request event - validation error: {e}",
             exc_info=True,
-            extra={"extra_fields": {"error": str(e)}},
+            extra={"extra_fields": {"error_type": "ValidationError", "error_count": e.error_count()}},
+        )
+        return
+    except (KeyError, TypeError, ValueError) as e:
+        logger.error(
+            f"Failed to parse pull request event - data error: {e}",
+            exc_info=True,
+            extra={"extra_fields": {"error_type": type(e).__name__, "error": str(e)}},
         )
         return
 
@@ -276,11 +328,18 @@ async def handle_issue_comment_event(
     """
     try:
         event = IssueCommentEvent(**payload)
-    except Exception as e:
+    except PydanticValidationError as e:
         logger.error(
-            f"Failed to parse issue comment event: {e}",
+            f"Failed to parse issue comment event - validation error: {e}",
             exc_info=True,
-            extra={"extra_fields": {"error": str(e)}},
+            extra={"extra_fields": {"error_type": "ValidationError", "error_count": e.error_count()}},
+        )
+        return
+    except (KeyError, TypeError, ValueError) as e:
+        logger.error(
+            f"Failed to parse issue comment event - data error: {e}",
+            exc_info=True,
+            extra={"extra_fields": {"error_type": type(e).__name__, "error": str(e)}},
         )
         return
 
@@ -343,11 +402,18 @@ async def handle_review_comment_event(
     """
     try:
         event = PullRequestReviewCommentEvent(**payload)
-    except Exception as e:
+    except PydanticValidationError as e:
         logger.error(
-            f"Failed to parse review comment event: {e}",
+            f"Failed to parse review comment event - validation error: {e}",
             exc_info=True,
-            extra={"extra_fields": {"error": str(e)}},
+            extra={"extra_fields": {"error_type": "ValidationError", "error_count": e.error_count()}},
+        )
+        return
+    except (KeyError, TypeError, ValueError) as e:
+        logger.error(
+            f"Failed to parse review comment event - data error: {e}",
+            exc_info=True,
+            extra={"extra_fields": {"error_type": type(e).__name__, "error": str(e)}},
         )
         return
 

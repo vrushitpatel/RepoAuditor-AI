@@ -824,6 +824,16 @@ Files reviewed: {files_count}
                 cost_usd=cost_usd,
             )
 
+        except ValueError as e:
+            logger.error(f"Invalid input for text generation: {e}", exc_info=True)
+            raise
+        except RuntimeError as e:
+            logger.error(f"Runtime error during text generation: {e}", exc_info=True)
+            raise
         except Exception as e:
-            logger.error(f"Failed to generate text: {e}", exc_info=True)
+            logger.error(
+                f"Unexpected error during text generation: {e}",
+                exc_info=True,
+                extra={"extra_fields": {"error_type": type(e).__name__}},
+            )
             raise

@@ -76,14 +76,38 @@ class FixGenerator:
                 "patch": self._create_patch(issue, code_context),
             }
 
-        # Default fix
+        # XSS fix
+        elif vuln_type == "xss":
+            return {
+                "issue_id": issue["id"],
+                "file": issue["file"],
+                "original_code": self._extract_vulnerable_line(code_context, issue["line"]),
+                "fixed_code": self._fix_xss(code_context, issue["line"]),
+                "explanation": "Replaced unsafe DOM manipulation with safe alternative to prevent XSS.",
+                "patch": self._create_patch(issue, code_context),
+            }
+
+        # Path traversal fix
+        elif vuln_type == "path_traversal":
+            return {
+                "issue_id": issue["id"],
+                "file": issue["file"],
+                "original_code": self._extract_vulnerable_line(code_context, issue["line"]),
+                "fixed_code": self._fix_path_traversal(code_context, issue["line"]),
+                "explanation": "Added path validation to prevent directory traversal attacks.",
+                "patch": self._create_patch(issue, code_context),
+            }
+
+        # Default: Use AI if available, otherwise provide guidance
+        logger.warning(f"No template fix for {vuln_type}, attempting AI generation")
         return {
-            "issue_id": issue["id"],
-            "file": issue["file"],
-            "original_code": self._extract_vulnerable_line(code_context, issue["line"]),
-            "fixed_code": "# TODO: Manual fix required",
-            "explanation": f"Fix for {vuln_type} requires manual intervention.",
+            "issue_id": issue.get("id", "unknown"),
+            "file": issue.get("file", "unknown"),
+            "original_code": self._extract_vulnerable_line(code_context, issue.get("line", 1)),
+            "fixed_code": f"# Fix required for {vuln_type}\n# See recommendation below",
+            "explanation": f"This {vuln_type} vulnerability requires manual review. {issue.get('description', '')}",
             "patch": "",
+            "recommendation": issue.get("recommendation", f"Review and fix the {vuln_type} vulnerability."),
         }
 
     async def _generate_ai_fix(
@@ -91,32 +115,77 @@ class FixGenerator:
     ) -> Dict[str, Any]:
         """Generate fix using AI."""
         if not self.gemini_client:
+            logger.warning("No Gemini client available, falling back to template fix")
             return self._generate_template_fix(issue, code_context, language)
 
         try:
-            prompt = f"""Generate a fix for this security issue:
+            prompt = f"""You are a security expert. Generate a fix for this security vulnerability.
 
-Type: {issue['type']}
-Severity: {issue['severity']}
-Description: {issue['description']}
+Vulnerability Type: {issue.get('type', 'unknown')}
+Severity: {issue.get('severity', 'MEDIUM')}
+Description: {issue.get('description', 'Security issue detected')}
+File: {issue.get('file', 'unknown')}
+Line: {issue.get('line', 'unknown')}
 
 Code context:
 ```{language}
-{code_context[:1000]}
+{code_context[:2000]}
 ```
 
-Provide:
-1. The fixed code
-2. Explanation of why this fix works
-3. Any additional security considerations
+Provide your response as JSON with these exact fields:
+- fixed_code: The corrected code snippet that fixes the vulnerability
+- explanation: Why this fix addresses the security issue
+- considerations: Any additional security considerations or edge cases
 
-Format as JSON:
+Respond with ONLY valid JSON, no additional text:
 {{"fixed_code": "...", "explanation": "...", "considerations": "..."}}
 """
 
-            # For now, fall back to template-based
-            # AI integration would go here
-            return self._generate_template_fix(issue, code_context, language)
+            response = await self.gemini_client.generate_text(prompt)
+
+            # Parse the AI response
+            import json
+            try:
+                content = response.explanation
+                # Try to extract JSON from response
+                if "```json" in content:
+                    start = content.find("```json") + 7
+                    end = content.find("```", start)
+                    content = content[start:end].strip()
+                elif "```" in content:
+                    start = content.find("```") + 3
+                    end = content.find("```", start)
+                    content = content[start:end].strip()
+                elif "{" in content:
+                    start = content.find("{")
+                    end = content.rfind("}") + 1
+                    content = content[start:end]
+
+                data = json.loads(content)
+
+                return {
+                    "issue_id": issue.get("id", "unknown"),
+                    "file": issue.get("file", "unknown"),
+                    "original_code": self._extract_vulnerable_line(code_context, issue.get("line", 1)),
+                    "fixed_code": data.get("fixed_code", "# AI-generated fix - see explanation"),
+                    "explanation": data.get("explanation", "AI-generated security fix"),
+                    "considerations": data.get("considerations", ""),
+                    "patch": self._create_patch(issue, code_context),
+                    "ai_generated": True,
+                }
+
+            except json.JSONDecodeError as e:
+                logger.warning(f"Failed to parse AI fix response as JSON: {e}")
+                # Return the raw response as guidance
+                return {
+                    "issue_id": issue.get("id", "unknown"),
+                    "file": issue.get("file", "unknown"),
+                    "original_code": self._extract_vulnerable_line(code_context, issue.get("line", 1)),
+                    "fixed_code": "# See AI recommendation below",
+                    "explanation": response.explanation[:500] if response else "AI analysis failed",
+                    "patch": "",
+                    "ai_generated": True,
+                }
 
         except Exception as e:
             logger.error(f"AI fix generation failed: {e}", exc_info=True)
@@ -149,6 +218,43 @@ Format as JSON:
             if match:
                 var_name = match.group(1)
                 return f'{var_name} = os.getenv("{var_name.upper()}")'
+
+        return code
+
+    def _fix_xss(self, code: str, line_num: int) -> str:
+        """Generate fix for XSS vulnerability."""
+        lines = code.split("\n")
+        if line_num <= len(lines):
+            original = lines[line_num - 1]
+
+            # Replace innerHTML with textContent (safer)
+            if "innerHTML" in original:
+                return original.replace("innerHTML", "textContent")
+
+            # Replace document.write with safer alternative
+            if "document.write" in original:
+                return "// Use DOM manipulation instead:\n// element.appendChild(document.createTextNode(sanitizedContent))"
+
+            # Replace eval with safer alternative
+            if "eval(" in original:
+                return "// Avoid eval() - use JSON.parse() for data or specific parsing functions"
+
+        return f"// XSS fix required: sanitize user input before DOM insertion\n{code}"
+
+    def _fix_path_traversal(self, code: str, line_num: int) -> str:
+        """Generate fix for path traversal vulnerability."""
+        lines = code.split("\n")
+        if line_num <= len(lines):
+            original = lines[line_num - 1]
+
+            # Add path validation
+            return f"""# Validate path to prevent traversal
+import os
+safe_path = os.path.normpath(user_path)
+base_dir = os.path.abspath('/allowed/directory')
+if not os.path.abspath(safe_path).startswith(base_dir):
+    raise ValueError("Path traversal detected")
+# Original: {original.strip()}"""
 
         return code
 

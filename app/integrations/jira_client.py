@@ -134,9 +134,10 @@ class JIRAClient:
             JIRAValidationError: For 400 errors
             JIRAError: For other errors
         """
+        import json
         try:
             error_data = response.json()
-        except Exception:
+        except (json.JSONDecodeError, ValueError):
             error_data = {"errorMessages": [response.text]}
 
         error_response = JIRAErrorResponse(**error_data)
@@ -223,8 +224,18 @@ class JIRAClient:
 
         except JIRAError:
             raise
+        except httpx.TimeoutException as e:
+            logger.error(f"JIRA API request timed out: {e}", exc_info=True)
+            raise JIRAError(f"Request timed out: {str(e)}")
+        except httpx.RequestError as e:
+            logger.error(f"JIRA API network error: {e}", exc_info=True)
+            raise JIRAError(f"Network error: {str(e)}")
         except Exception as e:
-            logger.error(f"JIRA API request failed: {e}", exc_info=True)
+            logger.error(
+                f"JIRA API request failed unexpectedly: {e}",
+                exc_info=True,
+                extra={"extra_fields": {"error_type": type(e).__name__}},
+            )
             raise JIRAError(f"Request failed: {str(e)}")
 
     async def create_issue(

@@ -315,125 +315,6 @@ def classify_severity_node(state: WorkflowState) -> WorkflowState:
 
 
 # ============================================================================
-# Helper: auto_create_jira_tickets - Automatically Create JIRA Tickets
-# ============================================================================
-
-async def auto_create_jira_tickets(state: WorkflowState) -> None:
-    """
-    Automatically create JIRA tickets for CRITICAL/HIGH findings.
-
-    This function is called after posting the review to automatically create
-    JIRA tickets for critical and high severity issues if the feature is enabled.
-
-    Args:
-        state: Workflow state with findings
-    """
-    from app.config import get_settings
-    from app.integrations.jira_client import JIRAClient, JIRAError
-    from app.models.jira_models import JIRAConfig
-    from app.utils.finding_cache import get_finding_cache
-
-    settings = get_settings()
-
-    # Check if auto-create is enabled
-    if not settings.jira.auto_create_tickets:
-        logger.info("Auto JIRA ticket creation disabled")
-        return
-
-    # Check if JIRA is configured
-    if not settings.jira.enabled:
-        logger.warning("JIRA not configured, skipping auto-ticket creation")
-        return
-
-    # Check if default project is configured
-    if not settings.jira.default_project_key:
-        logger.warning("No default JIRA project configured, skipping auto-ticket creation")
-        return
-
-    try:
-        # Get findings from cache
-        pr_data = state.get("pr_data", {})
-        repo_name = pr_data.get("repo_name")
-        pr_number = pr_data.get("pr_number")
-
-        if not repo_name or not pr_number:
-            logger.warning("Missing repo/PR info for JIRA ticket creation")
-            return
-
-        cache = get_finding_cache()
-        findings = cache.get_findings(repo_name, pr_number)
-
-        if not findings:
-            logger.info("No cached findings for JIRA ticket creation")
-            return
-
-        # Filter for CRITICAL/HIGH only
-        critical_findings = [
-            f for f in findings
-            if f.severity in ["CRITICAL", "HIGH"]
-        ]
-
-        if not critical_findings:
-            logger.info("No CRITICAL/HIGH findings to create tickets for")
-            return
-
-        logger.info(f"Creating JIRA tickets for {len(critical_findings)} CRITICAL/HIGH findings")
-
-        # Create JIRA config
-        jira_config = JIRAConfig(
-            base_url=settings.jira.base_url,
-            email=settings.jira.email,
-            api_token=settings.jira.api_token,
-        )
-
-        # Create PR URL
-        pr_url = f"https://github.com/{repo_name}/pull/{pr_number}"
-
-        created_tickets = []
-
-        # Create tickets
-        async with JIRAClient(jira_config) as jira:
-            for idx, finding in enumerate(critical_findings, start=1):
-                try:
-                    issue = await jira.create_issue_from_finding(
-                        project_key=settings.jira.default_project_key,
-                        finding=finding,
-                        pr_url=pr_url,
-                        repo_name=repo_name,
-                    )
-                    created_tickets.append((idx, issue))
-                    logger.info(f"Created JIRA ticket {issue.key} for finding #{idx}")
-                except JIRAError as e:
-                    logger.error(f"Failed to create ticket for finding #{idx}: {e.message}")
-
-        # Post summary comment if tickets were created
-        if created_tickets:
-            github_client = GitHubClient()
-            installation_id = pr_data.get("installation_id")
-
-            comment = "## 🎟️ JIRA Tickets Auto-Created\n\n"
-            comment += f"Automatically created {len(created_tickets)} JIRA ticket(s) for CRITICAL/HIGH findings:\n\n"
-
-            for finding_id, issue in created_tickets:
-                comment += f"- **#{finding_id}**: [{issue.key}]({issue.url})\n"
-
-            comment += "\n*Tickets created automatically by RepoAuditor AI*"
-
-            github_client.post_pr_comment(
-                repo_name=repo_name,
-                pr_number=pr_number,
-                body=comment,
-                installation_id=installation_id
-            )
-
-            logger.info(f"Posted JIRA ticket summary comment")
-
-    except Exception as e:
-        logger.error(f"Error in auto JIRA ticket creation: {e}", exc_info=True)
-        # Don't fail the review if JIRA creation fails
-
-
-# ============================================================================
 # Node: post_review - Post Results to GitHub PR
 # ============================================================================
 
@@ -509,9 +390,6 @@ async def post_review_node(state: WorkflowState) -> WorkflowState:
         state = update_state(state, current_step="review_posted")
 
         logger.info(f"Review posted successfully")
-
-        # Auto-create JIRA tickets if enabled and critical/high issues found
-        await auto_create_jira_tickets(state)
 
         return state
 
@@ -769,8 +647,7 @@ def generate_approval_request_comment(state: WorkflowState) -> str:
     severity_counts = state["metadata"].get("severity_counts", {})
     approval_reason = state["metadata"].get("approval_reason", "Critical issues found")
 
-    comment = "# ⚠️ Manual Review Required\n\n"
-    comment += f"**Reason:** {approval_reason}\n\n"
+    comment = "# ⚠️ Critical Issues Found\n\n"
 
     if severity_counts.get("CRITICAL", 0) > 0:
         comment += f"🚨 **{severity_counts['CRITICAL']} Critical issue(s)** must be addressed before merging.\n\n"
@@ -781,10 +658,6 @@ def generate_approval_request_comment(state: WorkflowState) -> str:
     comment += "## 📝 Next Steps\n\n"
     comment += "1. Review the detailed findings in the main review comment above\n"
     comment += "2. Address critical and high severity issues\n"
-    comment += "3. Request another review after fixes are applied\n"
-    comment += "4. Obtain manual approval from a team lead or senior developer\n\n"
-
-    comment += "---\n\n"
-    comment += "*This PR requires manual approval due to the severity of issues found.*\n"
+    comment += "3. Request another review after fixes are applied\n\n"
 
     return comment

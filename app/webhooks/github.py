@@ -528,14 +528,15 @@ async def process_review_comment_command(
     """
     Process commands from pull request review comments.
 
-    Routes commands to appropriate handlers in command_handlers module.
+    Note: Review comment commands (on specific code lines) are currently not supported.
+    Only PR-level commands (issue comments) are supported via the command router.
 
     Args:
         command: Command name (without / prefix)
         event: Review comment event data
     """
-    logger.info(
-        f"Processing review comment command: {command}",
+    logger.warning(
+        f"Review comment commands not supported: {command}",
         extra={
             "extra_fields": {
                 "command": command,
@@ -548,8 +549,8 @@ async def process_review_comment_command(
         }
     )
 
-    # Route to command handler
-    await route_command(command, event)
+    # Review comment commands are not supported in the current implementation
+    # Users should use PR-level commands instead (e.g., comment "/explain" on the PR)
 
 
 @router.get("/metrics")

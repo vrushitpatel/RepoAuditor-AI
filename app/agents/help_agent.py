@@ -32,7 +32,7 @@ class HelpAgent(BaseAgent):
             return AgentResponse(
                 success=True,
                 message=help_message,
-                metadata={"command_count": 7},  # 7 commands total
+                metadata={"command_count": 6},  # 6 commands total
             )
 
         except Exception as e:
@@ -49,21 +49,20 @@ USAGE:
 COMMANDS:
   /help                       Show this help message
 
-  /explain [file[:target]]    Explain code in committed files
-                             Examples: /explain app/main.py
+  /explain [file[:target]]    Explain PR changes or specific code
+                             No args: Explains entire PR diff
+                             Examples: /explain
+                                      /explain app/main.py
                                       /explain app/main.py:function_name
 
-  /explain-diff [file]        Explain PR changes
-                             Examples: /explain-diff
-                                      /explain-diff app/main.py
-
   /review                     Review code for potential errors and issues
+                             Does NOT create JIRA tickets automatically
 
   /generate-ci [type]         Generate CI/CD workflow configuration
                              Types: all, test, lint, build, deploy
 
-  /jira                       Create individual JIRA tickets for each finding
-  /jira-all                   Create one JIRA ticket with all findings
+  /jira                       Create individual JIRA tickets for each review finding
+  /jira-all                   Create one JIRA ticket with all review findings
 
 RATE LIMITS:
   Per user:       5 commands/hour
@@ -74,22 +73,3 @@ For detailed documentation, visit: docs/Testing_Github.md
 
 Powered by Google Gemini AI
 """
-
-# **`/auto-fix`** - Automated bug detection and fixing
-# - 🐛 Detects bugs using pattern matching + AI
-# - 🔧 Generates fixes for each bug
-# - 🧪 Generates test cases for fixes
-# - 📝 Creates PR with fixes AND tests
-
-# **`/optimize`** - Code optimization workflow
-# - 🌐 Detects primary language
-# - 💄 Applies formatter (black, prettier, etc.)
-# - 🔍 Applies linter (ruff, eslint, etc.)
-# - ✅ Runs tests
-# - ⏪ Rolls back if tests fail
-
-# **`/incremental-review`** - Smart incremental reviews
-# - 💾 Tracks previously reviewed files
-# - 🆕 Only reviews new/changed files
-# - 📝 Remembers previous feedback
-# - ⚡ Faster reviews on subsequent commits

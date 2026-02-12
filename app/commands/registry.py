@@ -38,23 +38,13 @@ class CommandRegistry:
         self.register(
             CommandDefinition(
                 name="explain",
-                description="Explain a specific file or class/function in your codebase",
-                usage="/explain app/main.py or /explain app/utils/cache.py:SimpleCache",
+                description="Explain PR changes or specific code in committed files",
+                usage="/explain (no args = entire PR) or /explain app/main.py or /explain app/main.py:SimpleCache",
                 args_description=(
-                    "file_path - Path to the file to explain\n"
-                    "Optional: file_path:ClassName or file_path:function_name for specific items"
+                    "Optional: file_path - Path to file to explain\n"
+                    "Optional: file_path:ClassName or file_path:function_name for specific items\n"
+                    "No arguments = explains entire PR diff"
                 ),
-                min_args=1,
-                max_args=1,
-            )
-        )
-
-        self.register(
-            CommandDefinition(
-                name="explain-diff",
-                description="Explain the changes in this PR",
-                usage="/explain-diff or /explain-diff app/main.py",
-                args_description="Optional: file_path - Specific file to explain (default: all files)",
                 min_args=0,
                 max_args=1,
             )

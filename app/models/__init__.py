@@ -1,6 +1,5 @@
 """Data models for RepoAuditor AI."""
 
-from app.models.commands import Command, CommandError
 from app.models.jira_models import (
     CreateIssueRequest,
     JIRAComment,
@@ -39,9 +38,6 @@ from app.models.webhook_events import (
 )
 
 __all__ = [
-    # Commands
-    "Command",
-    "CommandError",
     # JIRA Models
     "JIRAUser",
     "JIRAIssueFields",

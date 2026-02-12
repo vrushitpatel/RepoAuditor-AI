@@ -3,7 +3,6 @@
 from app.utils.cache import SimpleCache, get_cache
 from app.utils.code_fetcher import CodeFetcher
 from app.utils.comment_formatter import ReviewCommentFormatter
-from app.utils.decorators import handle_errors, log_execution, rate_limited
 from app.utils.finding_cache import (
     CachedFinding,
     FindingCache,
@@ -34,7 +33,6 @@ from app.utils.logger import (
     setup_logger,
 )
 from app.utils.project_detector import ProjectDetector, ProjectInfo
-from app.utils.rate_limiter import RateLimitExceeded, RateLimiter, get_rate_limiter
 from app.utils.retry import retry
 
 __all__ = [
@@ -45,10 +43,6 @@ __all__ = [
     "CodeFetcher",
     # Comment Formatter
     "ReviewCommentFormatter",
-    # Decorators
-    "rate_limited",
-    "log_execution",
-    "handle_errors",
     # Finding Cache
     "CachedFinding",
     "FindingCache",
@@ -79,10 +73,6 @@ __all__ = [
     # Project Detector
     "ProjectInfo",
     "ProjectDetector",
-    # Rate Limiter
-    "RateLimitExceeded",
-    "RateLimiter",
-    "get_rate_limiter",
     # Retry
     "retry",
 ]

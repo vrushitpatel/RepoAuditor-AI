@@ -151,10 +151,6 @@ class JIRASettings(BaseSettings):
         description="Default JIRA project key for /jira command",
         examples=["TECH", "SEC", "OPS"],
     )
-    auto_create_tickets: bool = Field(
-        default=False,
-        description="Automatically create JIRA tickets for CRITICAL/HIGH findings after /review",
-    )
 
     @field_validator("base_url")
     @classmethod

@@ -62,17 +62,6 @@ class CommandRegistry:
 
         self.register(
             CommandDefinition(
-                name="test",
-                description="Generate tests for the PR changes",
-                usage="/test or /test pytest",
-                args_description="Optional: framework - Testing framework to use (pytest, unittest)",
-                min_args=0,
-                max_args=1,
-            )
-        )
-
-        self.register(
-            CommandDefinition(
                 name="generate-ci",
                 description="Generate CI/CD workflow configuration",
                 usage="/generate-ci or /generate-ci build or /generate-ci test",
@@ -97,9 +86,9 @@ class CommandRegistry:
 
         self.register(
             CommandDefinition(
-                name="auto-fix",
-                description="Detect all issues and provide complete code fixes",
-                usage="/auto-fix",
+                name="jira",
+                description="Create individual JIRA tickets for each review finding",
+                usage="/jira",
                 args_description="No arguments required",
                 min_args=0,
                 max_args=0,
@@ -108,9 +97,9 @@ class CommandRegistry:
 
         self.register(
             CommandDefinition(
-                name="fix-security-issues",
-                description="Detect security vulnerabilities and provide code fixes",
-                usage="/fix-security-issues",
+                name="jira-all",
+                description="Create one JIRA ticket with all review findings",
+                usage="/jira-all",
                 args_description="No arguments required",
                 min_args=0,
                 max_args=0,

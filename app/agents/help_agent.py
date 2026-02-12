@@ -32,7 +32,7 @@ class HelpAgent(BaseAgent):
             return AgentResponse(
                 success=True,
                 message=help_message,
-                metadata={"command_count": 7},  # Updated command count
+                metadata={"command_count": 7},  # 7 commands total
             )
 
         except Exception as e:
@@ -48,17 +48,22 @@ USAGE:
 
 COMMANDS:
   /help                       Show this help message
-  /explain [file[:target]]    Explain code changes or specific files/functions
-                             Examples: /explain
-                                      /explain app/main.py
-                                      /explain app/main.py:health
 
-  /review                     Review code for potential errors and issues (no fixes)
-  /auto-fix                   Detect all issues and provide complete code fixes
-  /fix-security-issues        Detect security issues and provide code fixes
+  /explain [file[:target]]    Explain code in committed files
+                             Examples: /explain app/main.py
+                                      /explain app/main.py:function_name
+
+  /explain-diff [file]        Explain PR changes
+                             Examples: /explain-diff
+                                      /explain-diff app/main.py
+
+  /review                     Review code for potential errors and issues
 
   /generate-ci [type]         Generate CI/CD workflow configuration
                              Types: all, test, lint, build, deploy
+
+  /jira                       Create individual JIRA tickets for each finding
+  /jira-all                   Create one JIRA ticket with all findings
 
 RATE LIMITS:
   Per user:       5 commands/hour
@@ -66,9 +71,8 @@ RATE LIMITS:
   Per repository: 50 commands/day
 
 For detailed documentation, visit: docs/Testing_Github.md
-Report issues: https://github.com/your-repo/issues
 
-Powered by LangGraph + Google Gemini AI
+Powered by Google Gemini AI
 """
 
 # **`/auto-fix`** - Automated bug detection and fixing

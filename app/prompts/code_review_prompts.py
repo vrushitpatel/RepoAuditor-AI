@@ -137,57 +137,6 @@ Code Diff:
 
 Return findings in JSON format with the same structure."""
 
-EXPLANATION_PROMPT = """Explain the following code in detail:
-
-Context: {context}
-
-Code:
-```
-{code_snippet}
-```
-
-Provide:
-1. **Overview**: High-level explanation of what this code does
-2. **Step-by-Step**: Line-by-line breakdown of the logic
-3. **Key Concepts**: Important programming concepts used
-4. **Complexity**: Time and space complexity analysis
-5. **Potential Issues**: Any concerns or edge cases
-6. **Improvements**: Suggestions for making it better
-
-Return response in JSON format:
-{{
-    "explanation": "Detailed explanation",
-    "key_concepts": ["concept1", "concept2"],
-    "complexity": "O(n) time, O(1) space",
-    "suggestions": ["suggestion1", "suggestion2"]
-}}"""
-
-FIX_SUGGESTION_PROMPT = """Suggest a fix for the following issue:
-
-Issue Description: {issue_description}
-
-Current Code:
-```
-{code_context}
-```
-
-Provide:
-1. **Root Cause**: What's causing the issue
-2. **Fixed Code**: Complete corrected code
-3. **Explanation**: Why this fix works
-4. **Trade-offs**: Any trade-offs in this approach
-5. **Alternatives**: Other possible solutions
-6. **Testing**: How to test the fix
-
-Return response in JSON format:
-{{
-    "original_code": "current code",
-    "fixed_code": "corrected code",
-    "explanation": "why this works",
-    "trade_offs": ["trade-off1"],
-    "alternatives": ["alternative1"]
-}}"""
-
 MINIMAL_REVIEW_PROMPT = """Review code changes - FOCUS ONLY ON CRITICAL ISSUES:
 
 **PRIORITY 1 - CRITICAL SECURITY**:
@@ -292,72 +241,14 @@ If no issues found:
 
 Return ONLY the JSON object, nothing else."""
 
-AUTO_FIX_PROMPT = """Analyze the following code and provide fixes with complete code examples:
-
-Analyze for:
-1. **Security Vulnerabilities**: SQL injection, XSS, hardcoded secrets, command injection, insecure eval()
-2. **Performance Issues**: N+1 queries, inefficient algorithms, missing caching
-3. **Best Practices Violations**: Naming, error handling, code organization
-4. **Potential Bugs**: Null checks, edge cases, logic errors
-5. **Code Quality**: Maintainability, readability, testing coverage
-
-Code Diff:
-{code_diff}
-
-**IMPORTANT INSTRUCTIONS**:
-- For each issue found, provide COMPLETE working code fixes
-- Include the full corrected code, not just snippets
-- Show exactly what needs to be changed
-- Provide clear explanations of why each fix is needed
-- Include both the problematic code and the fixed version
-
-**REQUIRED JSON FORMAT**:
-```json
-{{
-    "findings": [
-        {{
-            "severity": "CRITICAL",
-            "type": "security",
-            "title": "SQL Injection Vulnerability",
-            "description": "User input is concatenated directly into SQL query without sanitization",
-            "location": {{
-                "file_path": "auth.py",
-                "line_start": 5,
-                "line_end": 5,
-                "code_snippet": "query = \\"SELECT * FROM users WHERE username='\\" + username + \\"'\\""
-            }},
-            "recommendation": "Use parameterized queries to prevent SQL injection",
-            "fix_explanation": "Replace string concatenation with parameterized query using placeholders",
-            "original_code": "query = \\"SELECT * FROM users WHERE username='\\" + username + \\"'\\"\\nresult = db.execute(query)",
-            "fixed_code": "query = \\"SELECT * FROM users WHERE username = ?\\"\\nresult = db.execute(query, (username,))",
-            "references": ["https://owasp.org/www-community/attacks/SQL_Injection"]
-        }}
-    ],
-    "summary": "Found X issues with complete fixes provided"
-}}
-```
-
-If no issues found:
-```json
-{{
-    "findings": [],
-    "summary": "Code looks good. No issues to fix."
-}}
-```
-
-Return ONLY the JSON object with complete code fixes."""
-
 # Prompt templates dictionary
 PROMPTS: Dict[str, str] = {
     "security": SECURITY_ANALYSIS_PROMPT,
     "performance": PERFORMANCE_ANALYSIS_PROMPT,
     "best_practices": BEST_PRACTICES_PROMPT,
     "bugs": BUGS_ANALYSIS_PROMPT,
-    "explanation": EXPLANATION_PROMPT,
-    "fix": FIX_SUGGESTION_PROMPT,
     "general": GENERAL_REVIEW_PROMPT,
     "minimal": MINIMAL_REVIEW_PROMPT,
-    "auto_fix": AUTO_FIX_PROMPT,
 }
 
 
@@ -366,7 +257,7 @@ def get_analysis_prompt(analysis_type: str) -> str:
     Get prompt template for a specific analysis type.
 
     Args:
-        analysis_type: Type of analysis (security, performance, best_practices, bugs, general)
+        analysis_type: Type of analysis (security, performance, best_practices, bugs, general, minimal)
 
     Returns:
         Prompt template string
@@ -402,18 +293,6 @@ def format_bugs_prompt(code_diff: str) -> str:
     return BUGS_ANALYSIS_PROMPT.format(code_diff=code_diff)
 
 
-def format_explanation_prompt(code_snippet: str, context: str = "") -> str:
-    """Format code explanation prompt."""
-    return EXPLANATION_PROMPT.format(code_snippet=code_snippet, context=context)
-
-
-def format_fix_prompt(issue_description: str, code_context: str) -> str:
-    """Format fix suggestion prompt."""
-    return FIX_SUGGESTION_PROMPT.format(
-        issue_description=issue_description, code_context=code_context
-    )
-
-
 def format_general_prompt(code_diff: str) -> str:
     """Format general review prompt."""
     return GENERAL_REVIEW_PROMPT.format(code_diff=code_diff)
@@ -422,8 +301,3 @@ def format_general_prompt(code_diff: str) -> str:
 def format_minimal_prompt(code_diff: str) -> str:
     """Format minimal review prompt (CRITICAL/HIGH only)."""
     return MINIMAL_REVIEW_PROMPT.format(code_diff=code_diff)
-
-
-def format_auto_fix_prompt(code_diff: str) -> str:
-    """Format auto-fix prompt with complete code solutions."""
-    return AUTO_FIX_PROMPT.format(code_diff=code_diff)

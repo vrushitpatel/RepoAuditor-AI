@@ -510,51 +510,15 @@ async def process_command(command: str, event: IssueCommentEvent) -> None:
                 "pr_number": event.issue.number,
                 "repo": event.repository.full_name,
                 "commenter": event.comment.user.login,
-                "workflow": "multi-agent" if settings.features.use_multi_agent_workflow else "command-router",
+                "workflow": "command-router",
             }
         }
     )
 
-    # Route based on configuration
-    if settings.features.use_multi_agent_workflow:
-        # Use multi-agent workflow
-        logger.info("🔀 Using multi-agent workflow")
-        from app.workflows.executor import execute_multi_agent_workflow_from_webhook
-
-        # Extract command args
-        comment_body = event.comment.body.strip()
-        command_with_args = comment_body.split(maxsplit=1)
-        args = command_with_args[1] if len(command_with_args) > 1 else ""
-
-        # Build PR data
-        pr_data = {
-            "repo_name": event.repository.full_name,
-            "pr_number": event.issue.number,
-            "pr_title": event.issue.title,
-            "pr_description": event.issue.body or "",
-            "pr_author": event.issue.user.login,
-            # Note: For commands, we don't have SHA immediately
-            # The workflow will fetch them if needed
-            "head_sha": "",
-            "base_sha": "",
-        }
-
-        await execute_multi_agent_workflow_from_webhook(
-            event_type="command_created",
-            pr_data=pr_data,
-            installation_id=event.installation.id,
-            command={
-                "name": command,
-                "args": args,
-                "commenter": event.comment.user.login,
-                "comment_id": event.comment.id,
-            }
-        )
-    else:
-        # Use command router (existing)
-        logger.info("🔀 Using command router")
-        router = get_router()
-        await router.route(event)
+    # Use command router
+    logger.info("🔀 Using command router")
+    router = get_router()
+    await router.route(event)
 
 
 async def process_review_comment_command(

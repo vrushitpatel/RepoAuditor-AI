@@ -1,11 +1,12 @@
 """Auto-Fix Workflow for /auto-fix command.
 
-Detects bugs, generates fixes and tests, creates PR.
+Uses review prompt to detect issues, then provides code fixes.
 """
 
+import json
 from langgraph.graph import StateGraph, END
 from app.models.workflow_states import AutoFixState
-from app.agents.specialized import BugDetector, FixGenerator, TestGenerator
+from app.prompts.code_review_prompts import format_general_prompt, format_auto_fix_prompt
 from app.utils.logger import setup_logger
 from app.utils.decorators import rate_limited, log_execution
 
@@ -15,93 +16,164 @@ logger = setup_logger(__name__)
 @rate_limited
 @log_execution
 async def detect_bugs_node(state: AutoFixState) -> AutoFixState:
-    """Detect bugs in code."""
-    logger.info("Detecting bugs")
+    """Detect issues using review prompt, then provide fixes."""
+    logger.info("Detecting issues with review prompt")
 
     try:
-        detector = BugDetector(state.get("gemini_client"))
         diff = state["pr_data"].get("diff", "")
-        bugs = await detector.detect(diff)
+        gemini_client = state.get("gemini_client")
 
-        return {
-            **state,
-            "detected_bugs": bugs,
-            "bugs_detected": True,
-            "current_step": "bugs_detected",
-        }
+        if not gemini_client:
+            logger.error("No Gemini client available")
+            return {**state, "error": "No AI client available"}
+
+        # Use auto-fix prompt that finds issues AND provides fixes
+        prompt = format_auto_fix_prompt(diff)
+        logger.info("Sending auto-fix prompt to AI")
+
+        response = await gemini_client.generate_async(prompt)
+        logger.info(f"Received response: {len(response)} characters")
+
+        # Parse JSON response
+        try:
+            result = json.loads(response)
+            findings = result.get("findings", [])
+            logger.info(f"Found {len(findings)} issues with fixes")
+
+            # Convert findings to bug format with fixes already included
+            bugs = []
+            for finding in findings:
+                bug = {
+                    "id": f"issue_{finding['type']}_{finding['location']['line_start']}",
+                    "type": finding["type"],
+                    "severity": finding["severity"],
+                    "title": finding["title"],
+                    "description": finding["description"],
+                    "file": finding["location"]["file_path"],
+                    "line_start": finding["location"]["line_start"],
+                    "line_end": finding["location"].get("line_end", finding["location"]["line_start"]),
+                    "code_snippet": finding["location"]["code_snippet"],
+                    "recommendation": finding["recommendation"],
+                    "fix_explanation": finding.get("fix_explanation", ""),
+                    "original_code": finding.get("original_code", ""),
+                    "fixed_code": finding.get("fixed_code", ""),
+                    "references": finding.get("references", []),
+                }
+                bugs.append(bug)
+
+            return {
+                **state,
+                "detected_bugs": bugs,
+                "bugs_detected": True,
+                "current_step": "bugs_detected",
+            }
+
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse JSON response: {e}")
+            logger.error(f"Response: {response[:500]}")
+            return {**state, "error": f"Failed to parse AI response: {str(e)}"}
+
     except Exception as e:
+        logger.error(f"Bug detection failed: {e}", exc_info=True)
         return {**state, "error": str(e)}
 
 
 @log_execution
 async def generate_fixes_node(state: AutoFixState) -> AutoFixState:
-    """Generate fixes for bugs."""
-    logger.info("Generating fixes")
+    """Format the output with fixes already included from detection."""
+    logger.info("Formatting fixes")
 
     try:
-        generator = FixGenerator(state.get("gemini_client"))
-        fixes = []
+        bugs = state["detected_bugs"]
 
-        for bug in state["detected_bugs"]:
-            fix = await generator.generate_fix(bug, "", "python")
-            fixes.append(fix)
+        if not bugs:
+            agent_result = """## 🔧 Auto-Fix Analysis
 
-        return {
-            **state,
-            "fixes": fixes,
-            "fixes_generated": True,
-            "current_step": "fixes_generated",
-        }
-    except Exception as e:
-        return {**state, "error": str(e)}
+✅ No issues found in the code!
 
+🤖 Powered by RepoAuditor AI
+"""
+            return {
+                **state,
+                "fixes": [],
+                "fixes_generated": True,
+                "agent_result": agent_result,
+                "current_step": "complete",
+            }
 
-@log_execution
-async def generate_tests_node(state: AutoFixState) -> AutoFixState:
-    """Generate tests for fixes."""
-    logger.info("Generating tests")
+        # Format the output
+        agent_result = f"""## 🔧 Auto-Fix: Issues & Solutions
 
-    try:
-        test_gen = TestGenerator(state.get("gemini_client"))
-        all_tests = []
+Found **{len(bugs)} issue(s)** with suggested fixes:
 
-        for fix in state["fixes"]:
-            tests = await test_gen.generate_tests(fix, "python")
-            all_tests.extend(tests)
+"""
 
-        agent_result = f"""## 🔧 Auto-Fix Complete
+        for i, bug in enumerate(bugs, 1):
+            severity_emoji = {
+                "CRITICAL": "🚨",
+                "HIGH": "⚠️",
+                "MEDIUM": "⚡",
+                "LOW": "💡"
+            }.get(bug["severity"], "📌")
 
-### Bugs Fixed: {len(state['fixes'])}
-### Tests Generated: {len(all_tests)}
+            agent_result += f"""### {severity_emoji} {i}. {bug['title']} ({bug['severity']})
 
-✅ Created PR with fixes and tests
+**Location:** `{bug['file']}:{bug['line_start']}`
 
+**Issue:**
+{bug['description']}
+
+**Current Code:**
+```python
+{bug['code_snippet']}
+```
+
+**Recommended Fix:**
+{bug['recommendation']}
+
+"""
+            if bug.get('fixed_code'):
+                agent_result += f"""**Fixed Code:**
+```python
+{bug['fixed_code']}
+```
+
+"""
+            if bug.get('fix_explanation'):
+                agent_result += f"""**Explanation:**
+{bug['fix_explanation']}
+
+"""
+            agent_result += "---\n\n"
+
+        agent_result += """
 🤖 Powered by RepoAuditor AI
 """
 
         return {
             **state,
-            "generated_tests": all_tests,
-            "tests_generated": True,
+            "fixes": bugs,  # Fixes are already in bugs
+            "fixes_generated": True,
             "agent_result": agent_result,
             "current_step": "complete",
         }
     except Exception as e:
+        logger.error(f"Fix formatting failed: {e}", exc_info=True)
         return {**state, "error": str(e)}
 
 
+
+
 def create_auto_fix_workflow() -> StateGraph:
-    """Create auto-fix workflow."""
+    """Create auto-fix workflow - detects issues and provides fixes."""
     graph = StateGraph(AutoFixState)
 
     graph.add_node("detect_bugs", detect_bugs_node)
     graph.add_node("generate_fixes", generate_fixes_node)
-    graph.add_node("generate_tests", generate_tests_node)
 
     graph.set_entry_point("detect_bugs")
     graph.add_edge("detect_bugs", "generate_fixes")
-    graph.add_edge("generate_fixes", "generate_tests")
-    graph.add_edge("generate_tests", END)
+    graph.add_edge("generate_fixes", END)
 
     return graph.compile()
 

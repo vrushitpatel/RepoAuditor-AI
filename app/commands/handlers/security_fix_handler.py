@@ -15,7 +15,7 @@ class FixSecurityHandler(BaseAgent):
         """Initialize handler."""
         super().__init__(
             name="FixSecurityHandler",
-            description="Scans for security issues, generates fixes, and creates PR",
+            description="Detects security vulnerabilities and provides code fixes",
         )
 
     async def handle(self, context: AgentContext) -> AgentResponse:

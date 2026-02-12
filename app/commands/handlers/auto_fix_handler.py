@@ -15,7 +15,7 @@ class AutoFixHandler(BaseAgent):
         """Initialize handler."""
         super().__init__(
             name="AutoFixHandler",
-            description="Detects bugs, generates fixes and tests, creates PR",
+            description="Detects all issues and provides complete code fixes",
         )
 
     async def handle(self, context: AgentContext) -> AgentResponse:

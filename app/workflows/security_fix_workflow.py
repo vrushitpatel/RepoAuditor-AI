@@ -2,19 +2,15 @@
 
 This workflow:
 1. Scans code for security vulnerabilities
-2. Generates fixes for each issue
-3. Creates test branch
-4. Applies fixes
-5. Runs tests
-6. Creates PR (if tests pass) or rolls back (if tests fail)
+2. Provides code fixes for each security issue (no branch creation or PR)
 """
 
+import json
 from typing import Literal
 from langgraph.graph import StateGraph, END
 
 from app.models.workflow_states import SecurityFixState
-from app.agents.specialized import SecurityScanner, FixGenerator
-from app.integrations.gemini_client import GeminiClient
+from app.prompts.code_review_prompts import format_security_prompt, format_auto_fix_prompt
 from app.utils.logger import setup_logger
 from app.utils.decorators import rate_limited, log_execution
 
@@ -29,8 +25,8 @@ logger = setup_logger(__name__)
 @rate_limited
 @log_execution
 async def scan_security_issues_node(state: SecurityFixState) -> SecurityFixState:
-    """Scan code for security vulnerabilities."""
-    logger.info("Scanning for security issues")
+    """Scan code for security vulnerabilities and provide fixes."""
+    logger.info("Scanning for security issues with fixes")
 
     try:
         # Get PR diff
@@ -40,42 +36,152 @@ async def scan_security_issues_node(state: SecurityFixState) -> SecurityFixState
         logger.info(f"PR diff length: {len(diff)} characters")
         if not diff:
             logger.warning("PR diff is empty!")
+            return {
+                **state,
+                "security_issues": [],
+                "agent_result": "No code changes to analyze.",
+                "current_step": "complete",
+            }
 
-        # Initialize Gemini client for AI-powered analysis
+        # Get Gemini client
         gemini_client = state.get("gemini_client")
         if not gemini_client:
-            logger.info("Creating new GeminiClient for security scan")
-            gemini_client = GeminiClient(use_flash=True)
-        else:
-            logger.info("Using existing GeminiClient from state")
+            logger.error("No Gemini client available")
+            return {
+                **state,
+                "error": "No AI client available",
+            }
 
-        # Initialize scanner with AI client
-        scanner = SecurityScanner(gemini_client)
+        # Use auto-fix prompt to get security issues with fixes
+        logger.info("Analyzing code with auto-fix prompt")
+        prompt = format_auto_fix_prompt(diff)
+        response = await gemini_client.generate_async(prompt)
 
-        # Scan for issues
-        logger.info("Starting security scan...")
-        issues = await scanner.scan(diff, language="python")
-        logger.info(f"Security scan found {len(issues)} issues")
+        # Parse JSON response
+        try:
+            result = json.loads(response)
+            all_findings = result.get("findings", [])
 
-        # Update state
-        return {
-            **state,
-            "security_issues": issues,
-            "scan_complete": True,
-            "current_step": "scan_complete",
-        }
+            # Filter only security-related findings
+            security_issues = [
+                f for f in all_findings
+                if f.get("type", "").lower() == "security"
+            ]
+
+            logger.info(f"Found {len(security_issues)} security issues out of {len(all_findings)} total issues")
+
+            if not security_issues:
+                agent_result = """## 🔒 Security Analysis
+
+✅ **No security issues found!**
+
+Your code looks secure. Great job! 🎉
+
+🤖 Powered by RepoAuditor AI
+"""
+                return {
+                    **state,
+                    "security_issues": [],
+                    "agent_result": agent_result,
+                    "current_step": "complete",
+                }
+
+            # Format output with security fixes
+            agent_result = f"""## 🔒 Security Issues & Fixes
+
+Found **{len(security_issues)} security issue(s)** with suggested fixes:
+
+"""
+
+            for i, issue in enumerate(security_issues, 1):
+                severity_emoji = {
+                    "CRITICAL": "🚨",
+                    "HIGH": "⚠️",
+                    "MEDIUM": "⚡",
+                    "LOW": "💡"
+                }.get(issue["severity"], "🔒")
+
+                agent_result += f"""### {severity_emoji} {i}. {issue['title']} ({issue['severity']})
+
+**Location:** `{issue['location']['file_path']}:{issue['location']['line_start']}`
+
+**Vulnerability:**
+{issue['description']}
+
+**Current Code:**
+```python
+{issue['location']['code_snippet']}
+```
+
+**Recommendation:**
+{issue['recommendation']}
+
+"""
+                if issue.get('fixed_code'):
+                    agent_result += f"""**Secure Code:**
+```python
+{issue['fixed_code']}
+```
+
+"""
+                if issue.get('fix_explanation'):
+                    agent_result += f"""**Why This Fix Works:**
+{issue['fix_explanation']}
+
+"""
+                if issue.get('references'):
+                    refs = "\n".join([f"- {ref}" for ref in issue['references']])
+                    agent_result += f"""**References:**
+{refs}
+
+"""
+                agent_result += "---\n\n"
+
+            agent_result += """
+### 🛡️ Next Steps
+1. Review each security fix carefully
+2. Apply the fixes to your code
+3. Test thoroughly before deploying
+
+🤖 Powered by RepoAuditor AI
+"""
+
+            return {
+                **state,
+                "security_issues": security_issues,
+                "agent_result": agent_result,
+                "current_step": "complete",
+            }
+
+        except json.JSONDecodeError as e:
+            logger.error(f"Failed to parse JSON response: {e}")
+            return {
+                **state,
+                "error": f"Failed to parse AI response: {str(e)}",
+            }
 
     except Exception as e:
         logger.error(f"Security scan failed: {e}", exc_info=True)
         return {
             **state,
             "error": f"Security scan failed: {str(e)}",
-            "scan_complete": False,
         }
 
 
+"""
+# REMOVED: The following nodes are no longer needed since scan_security_issues_node
+# now handles both detection and fix generation in one step:
+# - generate_fixes_node
+# - create_test_branch_node
+# - run_tests_node
+# - create_pr_node
+# - rollback_changes_node
+# - post_no_issues_node
+"""
+
+
 @log_execution
-async def generate_fixes_node(state: SecurityFixState) -> SecurityFixState:
+async def generate_fixes_node_DEPRECATED(state: SecurityFixState) -> SecurityFixState:
     """Generate fixes for detected security issues."""
     logger.info(f"Generating fixes for {len(state['security_issues'])} issues")
 
@@ -385,25 +491,6 @@ Your code looks secure! 🎉
 
 
 # ============================================================================
-# ROUTING FUNCTIONS
-# ============================================================================
-
-
-def check_issues_found(state: SecurityFixState) -> Literal["generate_fixes", "post_no_issues"]:
-    """Check if security issues were found."""
-    if len(state["security_issues"]) > 0:
-        return "generate_fixes"
-    return "post_no_issues"
-
-
-def check_tests_passed(state: SecurityFixState) -> Literal["create_pr", "rollback"]:
-    """Check if tests passed."""
-    if state["tests_passed"]:
-        return "create_pr"
-    return "rollback"
-
-
-# ============================================================================
 # WORKFLOW ASSEMBLY
 # ============================================================================
 
@@ -412,52 +499,20 @@ def create_security_fix_workflow() -> StateGraph:
     """
     Create the security fix workflow.
 
-    Flow: Scan → Generate Fixes → Test → Create PR (or Rollback)
+    Flow: Scan for security issues and provide fixes (no branch/PR creation)
     """
-    logger.info("Creating security fix workflow")
+    logger.info("Creating simplified security fix workflow")
 
     graph = StateGraph(SecurityFixState)
 
-    # Add nodes
+    # Only one node needed - it does everything
     graph.add_node("scan_security", scan_security_issues_node)
-    graph.add_node("generate_fixes", generate_fixes_node)
-    graph.add_node("create_branch", create_test_branch_node)
-    graph.add_node("run_tests", run_tests_node)
-    graph.add_node("create_pr", create_pr_node)
-    graph.add_node("rollback", rollback_changes_node)
-    graph.add_node("post_no_issues", post_no_issues_node)
 
     # Set entry point
     graph.set_entry_point("scan_security")
 
-    # Conditional routing after scan
-    graph.add_conditional_edges(
-        "scan_security",
-        check_issues_found,
-        {
-            "generate_fixes": "generate_fixes",
-            "post_no_issues": "post_no_issues",
-        },
-    )
-
-    # Sequential flow for fixes
-    graph.add_edge("generate_fixes", "create_branch")
-    graph.add_edge("create_branch", "run_tests")
-
-    # Conditional routing after tests
-    graph.add_conditional_edges(
-        "run_tests",
-        check_tests_passed,
-        {
-            "create_pr": "create_pr",
-            "rollback": "rollback",
-        },
-    )
-
-    # Terminal edges
-    graph.add_edge("create_pr", END)
-    graph.add_edge("rollback", END)
-    graph.add_edge("post_no_issues", END)
+    # Direct to end
+    graph.add_edge("scan_security", END)
 
     logger.info("Security fix workflow created successfully")
 

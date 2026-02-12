@@ -98,7 +98,7 @@ class CommandRegistry:
         self.register(
             CommandDefinition(
                 name="auto-fix",
-                description="Detect issues and provide complete code fixes",
+                description="Detect all issues and provide complete code fixes",
                 usage="/auto-fix",
                 args_description="No arguments required",
                 min_args=0,
@@ -109,7 +109,7 @@ class CommandRegistry:
         self.register(
             CommandDefinition(
                 name="fix-security-issues",
-                description="Automatically detect and fix security vulnerabilities",
+                description="Detect security vulnerabilities and provide code fixes",
                 usage="/fix-security-issues",
                 args_description="No arguments required",
                 min_args=0,

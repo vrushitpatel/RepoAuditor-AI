@@ -53,9 +53,9 @@ COMMANDS:
                                       /explain app/main.py
                                       /explain app/main.py:health
 
-  /review                     Review code for potential errors and issues
-  /auto-fix                   Detect issues and provide fixes with code examples
-  /fix-security-issues        Detect and fix security vulnerabilities automatically
+  /review                     Review code for potential errors and issues (no fixes)
+  /auto-fix                   Detect all issues and provide complete code fixes
+  /fix-security-issues        Detect security issues and provide code fixes
 
   /generate-ci [type]         Generate CI/CD workflow configuration
                              Types: all, test, lint, build, deploy

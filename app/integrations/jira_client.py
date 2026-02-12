@@ -16,6 +16,7 @@ from tenacity import (
     retry_if_exception_type,
 )
 
+from app.constants import DEFAULT_HTTP_TIMEOUT
 from app.models.jira_models import (
     JIRAConfig,
     JIRAIssue,
@@ -104,7 +105,7 @@ class JIRAClient:
                 "Content-Type": "application/json",
                 "Accept": "application/json",
             },
-            timeout=30.0,
+            timeout=DEFAULT_HTTP_TIMEOUT,
         )
 
         logger.info(f"Initialized JIRA client for {self.base_url}")

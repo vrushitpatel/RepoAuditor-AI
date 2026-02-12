@@ -8,6 +8,7 @@ import threading
 import time
 from typing import Any, Dict, Optional, Tuple
 
+from app.constants import CACHE_CLEANUP_TIMEOUT
 from app.utils.logger import setup_logger
 
 logger = setup_logger(__name__)
@@ -248,7 +249,7 @@ class SimpleCache:
         """
         self._stop_cleanup.set()
         if self._cleanup_thread and self._cleanup_thread.is_alive():
-            self._cleanup_thread.join(timeout=5)
+            self._cleanup_thread.join(timeout=CACHE_CLEANUP_TIMEOUT)
             logger.debug("Cache cleanup thread stopped")
 
     def __del__(self) -> None:

@@ -3,7 +3,7 @@
 from typing import Dict
 
 # Base system prompt for code review
-SYSTEM_PROMPT = """You are an expert code reviewer with deep knowledge of software engineering best practices, security vulnerabilities, and performance optimization. You provide clear, actionable feedback with specific examples and recommendations."""
+SYSTEM_PROMPT = """You are an expert code reviewer with deep knowledge of software engineering best practices, security vulnerabilities, and performance optimization. You identify potential errors and issues in code WITHOUT providing fixes or code solutions. Your role is to point out problems, not solve them."""
 
 # Analysis type prompts
 SECURITY_ANALYSIS_PROMPT = """Analyze the following code diff for security vulnerabilities:
@@ -25,7 +25,7 @@ For each issue found, provide:
 - Exact location (file and line numbers)
 - Description of the vulnerability
 - Example of how it could be exploited
-- Recommended fix with code example
+- General recommendation (NO code examples or specific fixes)
 - References to OWASP or CVE if applicable
 
 Code Diff:
@@ -45,8 +45,7 @@ Return findings in JSON format:
                 "line_end": 15,
                 "code_snippet": "problematic code"
             }},
-            "recommendation": "How to fix",
-            "example_fix": "Fixed code example",
+            "recommendation": "General guidance on what needs to be addressed (NO code fixes)",
             "references": ["https://owasp.org/..."]
         }}
     ],
@@ -72,7 +71,7 @@ For each issue found, provide:
 - Location in code
 - Description of the performance bottleneck
 - Estimated performance impact
-- Recommended optimization with code example
+- General optimization recommendation (NO code examples)
 - Complexity analysis (Big O notation)
 
 Code Diff:
@@ -101,7 +100,7 @@ For each issue found, provide:
 - Location in code
 - Description of the violation
 - Why it's a best practice
-- Recommended improvement with example
+- General recommendation (NO code examples)
 - Reference to style guide or principle
 
 Code Diff:
@@ -131,8 +130,7 @@ For each issue found, provide:
 - Description of the bug
 - How it could manifest
 - Example input that triggers the bug
-- Recommended fix with code example
-- Test case to verify the fix
+- General recommendation on what needs to be fixed (NO code examples)
 
 Code Diff:
 {code_diff}
@@ -210,14 +208,13 @@ Code Diff:
 - Report ONLY CRITICAL and HIGH severity issues
 - Skip medium/low severity issues
 - Keep descriptions concise (1-2 sentences max)
-- Provide only essential fix examples
+- Do NOT provide code fixes or examples
 
 **CRITICAL JSON FORMATTING RULES - YOU MUST FOLLOW THESE EXACTLY**:
 1. Return ONLY valid JSON - no markdown code blocks, no extra text
 2. All string values MUST be on a SINGLE LINE - NO line breaks inside strings
-3. Use escaped newlines (\\n) for code examples, NOT actual newlines
-4. Keep descriptions brief (max 100 characters)
-5. Keep example_fix brief (max 200 characters) or use empty string if too long
+3. Keep descriptions brief (max 100 characters)
+4. Do NOT include example_fix or code solutions
 
 **REQUIRED JSON FORMAT**:
 {{
@@ -232,8 +229,7 @@ Code Diff:
                 "line_start": 5,
                 "code_snippet": "problematic code on single line"
             }},
-            "recommendation": "Single line recommendation",
-            "example_fix": "use query=?, params=(val,)",
+            "recommendation": "Single line recommendation on what to address (NO code)",
             "references": []
         }}
     ],
@@ -261,8 +257,7 @@ Code Diff:
 2. Use double quotes (") for all strings
 3. Escape special characters: \\n for newlines, \\\\ for backslashes, \\" for quotes
 4. Do NOT include actual newlines inside string values
-5. Code snippets must be on a single line with \\n for line breaks
-6. If you include code examples, escape them properly
+5. Do NOT include code examples or fixes
 
 **REQUIRED JSON FORMAT**:
 ```json
@@ -279,8 +274,7 @@ Code Diff:
                 "line_end": 5,
                 "code_snippet": "query = \\"SELECT * FROM users WHERE username='\\" + username + \\"'\\""
             }},
-            "recommendation": "Use parameterized queries or an ORM to prevent SQL injection.",
-            "example_fix": "query = \\"SELECT * FROM users WHERE username = ?\\"\\ndb.execute(query, (username,))",
+            "recommendation": "Use parameterized queries or an ORM to prevent SQL injection",
             "references": ["https://owasp.org/www-community/attacks/SQL_Injection"]
         }}
     ],
@@ -298,6 +292,61 @@ If no issues found:
 
 Return ONLY the JSON object, nothing else."""
 
+AUTO_FIX_PROMPT = """Analyze the following code and provide fixes with complete code examples:
+
+Analyze for:
+1. **Security Vulnerabilities**: SQL injection, XSS, hardcoded secrets, command injection, insecure eval()
+2. **Performance Issues**: N+1 queries, inefficient algorithms, missing caching
+3. **Best Practices Violations**: Naming, error handling, code organization
+4. **Potential Bugs**: Null checks, edge cases, logic errors
+5. **Code Quality**: Maintainability, readability, testing coverage
+
+Code Diff:
+{code_diff}
+
+**IMPORTANT INSTRUCTIONS**:
+- For each issue found, provide COMPLETE working code fixes
+- Include the full corrected code, not just snippets
+- Show exactly what needs to be changed
+- Provide clear explanations of why each fix is needed
+- Include both the problematic code and the fixed version
+
+**REQUIRED JSON FORMAT**:
+```json
+{{
+    "findings": [
+        {{
+            "severity": "CRITICAL",
+            "type": "security",
+            "title": "SQL Injection Vulnerability",
+            "description": "User input is concatenated directly into SQL query without sanitization",
+            "location": {{
+                "file_path": "auth.py",
+                "line_start": 5,
+                "line_end": 5,
+                "code_snippet": "query = \\"SELECT * FROM users WHERE username='\\" + username + \\"'\\""
+            }},
+            "recommendation": "Use parameterized queries to prevent SQL injection",
+            "fix_explanation": "Replace string concatenation with parameterized query using placeholders",
+            "original_code": "query = \\"SELECT * FROM users WHERE username='\\" + username + \\"'\\"\\nresult = db.execute(query)",
+            "fixed_code": "query = \\"SELECT * FROM users WHERE username = ?\\"\\nresult = db.execute(query, (username,))",
+            "references": ["https://owasp.org/www-community/attacks/SQL_Injection"]
+        }}
+    ],
+    "summary": "Found X issues with complete fixes provided"
+}}
+```
+
+If no issues found:
+```json
+{{
+    "findings": [],
+    "summary": "Code looks good. No issues to fix."
+}}
+```
+
+Return ONLY the JSON object with complete code fixes."""
+
 # Prompt templates dictionary
 PROMPTS: Dict[str, str] = {
     "security": SECURITY_ANALYSIS_PROMPT,
@@ -308,6 +357,7 @@ PROMPTS: Dict[str, str] = {
     "fix": FIX_SUGGESTION_PROMPT,
     "general": GENERAL_REVIEW_PROMPT,
     "minimal": MINIMAL_REVIEW_PROMPT,
+    "auto_fix": AUTO_FIX_PROMPT,
 }
 
 
@@ -372,3 +422,8 @@ def format_general_prompt(code_diff: str) -> str:
 def format_minimal_prompt(code_diff: str) -> str:
     """Format minimal review prompt (CRITICAL/HIGH only)."""
     return MINIMAL_REVIEW_PROMPT.format(code_diff=code_diff)
+
+
+def format_auto_fix_prompt(code_diff: str) -> str:
+    """Format auto-fix prompt with complete code solutions."""
+    return AUTO_FIX_PROMPT.format(code_diff=code_diff)

@@ -12,6 +12,7 @@ from github.PullRequestComment import PullRequestComment
 from github.Reaction import Reaction
 
 from app.config import settings
+from app.constants import DEFAULT_HTTP_TIMEOUT, GITHUB_API_BASE_URL
 from app.integrations.github_auth import GitHubAuth
 from app.models.webhook_events import FileChange, ReviewComment
 from app.utils.logger import setup_logger
@@ -219,8 +220,8 @@ class GitHubClient:
         """
         try:
             # Use the GitHub API endpoint instead of the web URL
-            # The correct API endpoint is: https://api.github.com/repos/{owner}/{repo}/pulls/{number}
-            api_url = f"https://api.github.com/repos/{repo_name}/pulls/{pr_number}"
+            # The correct API endpoint is: {GITHUB_API_BASE_URL}/repos/{owner}/{repo}/pulls/{number}
+            api_url = f"{GITHUB_API_BASE_URL}/repos/{repo_name}/pulls/{pr_number}"
             token = self.auth.get_installation_token(installation_id)
 
             response = requests.get(
@@ -229,7 +230,7 @@ class GitHubClient:
                     "Authorization": f"token {token}",
                     "Accept": "application/vnd.github.v3.diff",
                 },
-                timeout=30,
+                timeout=DEFAULT_HTTP_TIMEOUT,
             )
             response.raise_for_status()
 

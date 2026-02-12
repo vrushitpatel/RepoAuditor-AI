@@ -87,8 +87,30 @@ class CommandRegistry:
         self.register(
             CommandDefinition(
                 name="review",
-                description="Trigger a full code review of the PR",
+                description="Review code for potential errors and issues (no fixes)",
                 usage="/review",
+                args_description="No arguments required",
+                min_args=0,
+                max_args=0,
+            )
+        )
+
+        self.register(
+            CommandDefinition(
+                name="auto-fix",
+                description="Detect issues and provide complete code fixes",
+                usage="/auto-fix",
+                args_description="No arguments required",
+                min_args=0,
+                max_args=0,
+            )
+        )
+
+        self.register(
+            CommandDefinition(
+                name="fix-security-issues",
+                description="Automatically detect and fix security vulnerabilities",
+                usage="/fix-security-issues",
                 args_description="No arguments required",
                 min_args=0,
                 max_args=0,

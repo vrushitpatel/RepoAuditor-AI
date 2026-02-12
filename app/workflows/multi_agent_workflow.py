@@ -13,6 +13,7 @@ from typing import Literal
 from langgraph.graph import StateGraph, END
 
 from app.agents.state import AgentState, Command
+from app.constants import GEMINI_FLASH_MODEL
 from app.integrations.github_client import GitHubClient
 from app.integrations.gemini_client import GeminiClient
 from app.utils.logger import setup_logger
@@ -236,7 +237,7 @@ async def explainer_node(state: AgentState) -> AgentState:
         state["metadata"].update({
             "tokens_used": response.tokens_used,
             "cost_usd": response.cost_usd,
-            "model_name": "gemini-2.0-flash-exp",
+            "model_name": GEMINI_FLASH_MODEL,
         })
 
         logger.info("Explainer completed successfully")

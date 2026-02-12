@@ -33,9 +33,6 @@ dependencies = [
     "PyJWT>=2.10.0",
     "cryptography>=44.0.0",
     "requests>=2.32.0",
-    "pytest>=8.0.0",
-    "pytest-asyncio>=0.24.0",
-    "httpx>=0.28.0",
 ]
 
 [project.optional-dependencies]
@@ -44,6 +41,9 @@ dev = [
     "ruff>=0.6.0",
     "mypy>=1.11.0",
     "pre-commit>=3.8.0",
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "httpx>=0.28.0",
 ]
 
 [tool.setuptools]

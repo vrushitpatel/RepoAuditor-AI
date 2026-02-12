@@ -1,0 +1,36 @@
+"""Application-wide constants."""
+
+# API URLs
+GITHUB_API_BASE_URL = "https://api.github.com"
+GITHUB_WEB_BASE_URL = "https://github.com"
+
+# Timeouts (in seconds)
+DEFAULT_HTTP_TIMEOUT = 30.0
+CACHE_CLEANUP_TIMEOUT = 5.0
+
+# Cache settings
+DEFAULT_CACHE_TTL = 3600  # 1 hour
+
+# Rate limiting
+DEFAULT_RATE_LIMIT_PER_HOUR = 100
+
+# Review settings
+DEFAULT_MAX_FILES_PER_REVIEW = 50
+DEFAULT_REVIEW_TIMEOUT = 300  # 5 minutes
+
+# Model names
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+GEMINI_FLASH_MODEL = "gemini-2.0-flash-exp"
+GEMINI_PRO_MODEL = "gemini-1.5-pro-latest"
+
+# HTTP Status codes
+HTTP_STATUS_NOT_FOUND = 404
+HTTP_STATUS_RATE_LIMIT = 429
+HTTP_STATUS_BAD_GATEWAY = 502
+HTTP_STATUS_SERVICE_UNAVAILABLE = 503
+HTTP_STATUS_GATEWAY_TIMEOUT = 504
+
+# Retry settings
+DEFAULT_MAX_RETRIES = 3
+DEFAULT_RETRY_DELAY = 1.0
+DEFAULT_BACKOFF_MULTIPLIER = 2.0

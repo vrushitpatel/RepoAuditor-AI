@@ -11,6 +11,8 @@ from app.agents.review_agent_wrapper import ReviewAgentWrapper
 from app.agents.cicd_agent_wrapper import CICDAgentWrapper
 from app.commands.handlers.jira_handler import JiraHandler
 from app.commands.handlers.jira_all_handler import JiraAllHandler
+from app.commands.handlers.security_fix_handler import SecurityFixHandler
+from app.commands.handlers.ask_handler import AskHandler
 from app.integrations.github_client import GitHubClient
 from app.integrations.gemini_client import GeminiClient
 from app.utils.logger import setup_logger
@@ -103,6 +105,20 @@ def initialize_router() -> CommandRouter:
         command="jira-all",
         agent=JiraAllHandler(),
         pattern=r"^/?jira-all\b",
+    )
+
+    # Security fix command - scan for vulnerabilities AND provide concrete fixes
+    router.register(
+        command="fix-security-issues",
+        agent=SecurityFixHandler(),
+        pattern=r"^/?fix-security-issues\b",
+    )
+
+    # Ask command - free-form Q&A about the PR diff
+    router.register(
+        command="ask",
+        agent=AskHandler(),
+        pattern=r"^/?ask\b",
     )
 
     logger.info(

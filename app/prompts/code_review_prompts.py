@@ -241,6 +241,65 @@ If no issues found:
 
 Return ONLY the JSON object, nothing else."""
 
+SECURITY_FIX_SYSTEM_PROMPT = """You are an expert security engineer and penetration tester. \
+Your job is to identify security vulnerabilities in code changes AND provide concrete, working fixes for each one. \
+Unlike a regular code reviewer, you MUST always provide specific code examples that solve the problem."""
+
+SECURITY_FIX_PROMPT = """Analyze the following code diff for security vulnerabilities. \
+For every issue you find, provide both a clear explanation AND a concrete fix with code.
+
+Look for:
+1. **SQL Injection** — unsanitized user input in queries
+2. **XSS (Cross-Site Scripting)** — unescaped output in HTML/JS
+3. **Hardcoded Secrets** — API keys, passwords, tokens in source
+4. **Command Injection** — user input passed to shell/exec
+5. **Path Traversal** — file system access without validation
+6. **Broken Authentication/Authorization** — missing access controls
+7. **Insecure Deserialization** — unsafe object loading (pickle, yaml.load, etc.)
+8. **CSRF** — missing tokens on state-changing endpoints
+9. **Sensitive Data Exposure** — logging or storing PII/credentials
+10. **Weak Cryptography** — MD5, SHA1, ECB mode, hardcoded IVs
+
+Code Diff:
+{code_diff}
+
+---
+
+Format your entire response in clean Markdown. For each vulnerability use this structure:
+
+### 🔴 [SEVERITY] — [Vulnerability Title]
+
+**File:** `path/to/file.py` (line X)
+
+**Vulnerable Code:**
+```
+[show the problematic lines]
+```
+
+**Why It's Dangerous:**
+[1–2 sentences on the real-world risk]
+
+**Fix:**
+```
+[concrete replacement code]
+```
+
+**Explanation:**
+[Why the fix works and what changed]
+
+**Reference:** [OWASP link if applicable]
+
+---
+
+Use these severity labels:
+- 🔴 **CRITICAL** — exploitable right now, immediate risk
+- 🟠 **HIGH** — serious risk, fix before merging
+- 🟡 **MEDIUM** — should be fixed soon
+- 🟢 **LOW** — minor hardening recommendation
+
+If no security issues are found, say so clearly and briefly explain why the code looks safe."""
+
+
 # Prompt templates dictionary
 PROMPTS: Dict[str, str] = {
     "security": SECURITY_ANALYSIS_PROMPT,
@@ -301,3 +360,8 @@ def format_general_prompt(code_diff: str) -> str:
 def format_minimal_prompt(code_diff: str) -> str:
     """Format minimal review prompt (CRITICAL/HIGH only)."""
     return MINIMAL_REVIEW_PROMPT.format(code_diff=code_diff)
+
+
+def format_security_fix_prompt(code_diff: str) -> str:
+    """Format security fix prompt (finds vulnerabilities AND provides concrete fixes)."""
+    return SECURITY_FIX_PROMPT.format(code_diff=code_diff)

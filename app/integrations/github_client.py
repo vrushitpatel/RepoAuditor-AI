@@ -525,7 +525,6 @@ class GitHubClient:
             )
             raise
 
-    @retry(max_attempts=3, delay=1.0, backoff=2.0)
     def update_commit_status(
         self,
         repo_name: str,

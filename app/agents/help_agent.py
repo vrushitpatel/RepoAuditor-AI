@@ -32,7 +32,7 @@ class HelpAgent(BaseAgent):
             return AgentResponse(
                 success=True,
                 message=help_message,
-                metadata={"command_count": 6},  # 6 commands total
+                metadata={"command_count": 8},  # 8 commands total
             )
 
         except Exception as e:
@@ -49,6 +49,11 @@ USAGE:
 COMMANDS:
   /help                       Show this help message
 
+  /ask <question>             Ask any question about this PR's changes
+                             Examples: /ask Does this affect auth?
+                                      /ask What breaks if I revert this?
+                                      /ask Is the new cache thread-safe?
+
   /explain [file[:target]]    Explain PR changes or specific code
                              No args: Explains entire PR diff
                              Examples: /explain
@@ -60,6 +65,10 @@ COMMANDS:
 
   /generate-ci [type]         Generate CI/CD workflow configuration
                              Types: all, test, lint, build, deploy
+
+  /fix-security-issues        Scan PR for security vulnerabilities and get concrete fixes
+                             Finds: SQL injection, XSS, hardcoded secrets, command
+                             injection, path traversal, weak crypto, and more
 
   /jira                       Create individual JIRA tickets for each review finding
   /jira-all                   Create one JIRA ticket with all review findings

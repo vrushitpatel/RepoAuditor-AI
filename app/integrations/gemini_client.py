@@ -364,7 +364,10 @@ class GeminiClient:
         """
         Extract JSON from response content.
 
-        Handles cases where JSON is wrapped in markdown code blocks.
+        Attempts parsing in order:
+          1. Direct json.loads on the raw/unwrapped string (no mutation).
+          2. json.loads after running _fix_json_string (handles minor formatting issues).
+          3. Partial-findings salvage — recovers complete objects from a truncated response.
 
         Args:
             content: Response content that may contain JSON
@@ -373,9 +376,9 @@ class GeminiClient:
             Parsed JSON dict
 
         Raises:
-            json.JSONDecodeError: If JSON cannot be extracted
+            json.JSONDecodeError: If all three attempts fail
         """
-        # Try to extract JSON from markdown code blocks
+        # --- Step 1: unwrap markdown code fences if present ---
         json_str = content.strip()
 
         if "```json" in content:
@@ -389,27 +392,99 @@ class GeminiClient:
             if end > start:
                 json_str = content[start:end].strip()
 
-        # Try to find JSON object if not already extracted
+        # Locate the outermost JSON object boundaries if not yet isolated
         if not json_str.startswith("{"):
-            # Look for first { to last }
             start_idx = content.find("{")
             end_idx = content.rfind("}")
             if start_idx != -1 and end_idx != -1 and end_idx > start_idx:
                 json_str = content[start_idx:end_idx + 1]
 
-        # Try to fix common JSON issues
-        json_str = self._fix_json_string(json_str)
-
+        # --- Attempt 1: plain parse (no mutation) ---
         try:
             return json.loads(json_str)
-        except json.JSONDecodeError as e:
-            logger.error(
-                f"JSON parse error: {e}",
-                extra={
-                    "extra_fields": {
-                        "content_preview": content[:500],
-                        "json_str_preview": json_str[:500] if len(json_str) > 0 else "empty",
-                    }
-                }
+        except json.JSONDecodeError:
+            pass
+
+        # --- Attempt 2: parse after applying the string fixer ---
+        try:
+            return json.loads(self._fix_json_string(json_str))
+        except json.JSONDecodeError:
+            pass
+
+        # --- Attempt 3: salvage complete finding objects from a truncated response ---
+        try:
+            salvaged = self._salvage_partial_findings(content)
+            logger.warning(
+                f"JSON was truncated — salvaged {len(salvaged.get('findings', []))} "
+                "complete findings from partial response",
+                extra={"extra_fields": {"content_length": len(content)}},
             )
-            raise
+            return salvaged
+        except Exception:
+            pass
+
+        # All attempts failed — log and raise so the caller can fall back gracefully
+        logger.error(
+            "Failed to parse AI response as JSON after all attempts",
+            extra={
+                "extra_fields": {
+                    "content_preview": content[:500],
+                    "json_str_preview": json_str[:500],
+                }
+            },
+        )
+        raise json.JSONDecodeError("Unable to parse response", json_str, 0)
+
+    def _salvage_partial_findings(self, content: str) -> Dict:
+        """
+        Recover complete finding objects from a JSON response that was cut off mid-way.
+
+        Walks the raw content character-by-character tracking brace depth.
+        Every fully closed ``{...}`` object inside the ``findings`` array is
+        individually parsed and kept; incomplete trailing objects are dropped.
+
+        Args:
+            content: Raw (potentially truncated) response string
+
+        Returns:
+            Dict with ``findings`` list containing only complete objects
+
+        Raises:
+            ValueError: If the ``findings`` array cannot be located at all
+        """
+        findings_key = content.find('"findings"')
+        if findings_key == -1:
+            raise ValueError("No 'findings' key in content")
+
+        bracket_start = content.find("[", findings_key)
+        if bracket_start == -1:
+            raise ValueError("No findings array in content")
+
+        findings = []
+        depth = 0
+        obj_start = -1
+
+        for i, ch in enumerate(content[bracket_start + 1:], start=bracket_start + 1):
+            if ch == "{":
+                if depth == 0:
+                    obj_start = i
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0 and obj_start != -1:
+                    obj_text = content[obj_start: i + 1]
+                    try:
+                        findings.append(json.loads(obj_text))
+                    except json.JSONDecodeError:
+                        pass  # skip any individually malformed objects
+                    obj_start = -1
+            elif ch == "]" and depth == 0:
+                break  # clean end of array
+
+        return {
+            "findings": findings,
+            "summary": (
+                f"Partial analysis: {len(findings)} findings recovered "
+                "(response was truncated before completion)"
+            ),
+        }

@@ -132,8 +132,8 @@ class JiraHandler(BaseAgent):
             )
 
         try:
-            # Parse command
-            command_text = context.command.replace("/jira", "").strip()
+            # Parse command — args are in command_args, not command
+            command_text = context.command_args or ""
             parsed = JiraCommandParser.parse(command_text)
 
             logger.info(

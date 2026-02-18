@@ -241,6 +241,83 @@ If no issues found:
 
 Return ONLY the JSON object, nothing else."""
 
+AUTO_FIX_SYSTEM_PROMPT = """You are an expert software engineer and code reviewer. \
+Your job is to find every bug, security issue, performance problem, and bad practice \
+in the code changes provided AND give a concrete, working fix for each one. \
+You MUST always include specific replacement code — never give vague advice."""
+
+AUTO_FIX_PROMPT = """Analyze the following code diff and find ALL issues across every category. \
+For every issue you find, show the broken code and the fixed replacement.
+
+Look for issues in ALL of these categories:
+
+**Security**
+- SQL Injection, XSS, Command Injection, Path Traversal
+- Hardcoded secrets (passwords, API keys, tokens)
+- Broken auth/authorization, insecure deserialization
+- Sensitive data exposure, weak cryptography (MD5, SHA1)
+
+**Bugs & Logic Errors**
+- Null/None pointer dereferences, missing error handling
+- Off-by-one errors, wrong operators, incorrect conditionals
+- Unhandled exceptions, swallowed errors
+- Race conditions, incorrect state management
+- Division by zero, integer overflow edge cases
+
+**Performance**
+- N+1 database queries, queries inside loops
+- Loading entire datasets into memory unnecessarily
+- Blocking I/O in async code, missing connection pooling
+- Repeated expensive computation that should be cached
+- Inefficient algorithms (O(n²) where O(n) is possible)
+
+**Code Quality & Best Practices**
+- Functions doing too many things (>20 lines, unclear purpose)
+- Duplicated logic that should be extracted
+- Magic numbers/strings with no named constant
+- Missing input validation at system boundaries
+- Bare `except` clauses, catching `Exception` too broadly
+
+Code Diff:
+{code_diff}
+
+---
+
+Format your response in clean Markdown. For each issue use exactly this structure:
+
+### [SEVERITY EMOJI] [SEVERITY] — [Category] — [Short Title]
+
+**File:** `path/to/file` (line X)
+
+**Buggy Code:**
+```
+[the problematic lines from the diff]
+```
+
+**Problem:**
+[One sentence: what is wrong and why it matters]
+
+**Fix:**
+```
+[the corrected replacement code]
+```
+
+**Why this works:**
+[One sentence: what the fix does differently]
+
+---
+
+Severity levels:
+- 🔴 **CRITICAL** — will crash, data loss, or exploitable right now
+- 🟠 **HIGH** — serious bug or security risk, must fix before merge
+- 🟡 **MEDIUM** — incorrect behaviour or notable risk under certain conditions
+- 🟢 **LOW** — code quality or minor improvement
+
+Order issues by severity (CRITICAL first). \
+If a category has no issues, skip it silently. \
+If the diff is clean, say so in one sentence."""
+
+
 SECURITY_FIX_SYSTEM_PROMPT = """You are an expert security engineer and penetration tester. \
 Your job is to identify security vulnerabilities in code changes AND provide concrete, working fixes for each one. \
 Unlike a regular code reviewer, you MUST always provide specific code examples that solve the problem."""
@@ -365,3 +442,8 @@ def format_minimal_prompt(code_diff: str) -> str:
 def format_security_fix_prompt(code_diff: str) -> str:
     """Format security fix prompt (finds vulnerabilities AND provides concrete fixes)."""
     return SECURITY_FIX_PROMPT.format(code_diff=code_diff)
+
+
+def format_auto_fix_prompt(code_diff: str) -> str:
+    """Format auto-fix prompt (finds ALL issues across every category AND provides fixes)."""
+    return AUTO_FIX_PROMPT.format(code_diff=code_diff)

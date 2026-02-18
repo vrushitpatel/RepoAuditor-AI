@@ -12,6 +12,7 @@ from app.agents.cicd_agent_wrapper import CICDAgentWrapper
 from app.commands.handlers.jira_handler import JiraHandler
 from app.commands.handlers.jira_all_handler import JiraAllHandler
 from app.commands.handlers.security_fix_handler import SecurityFixHandler
+from app.commands.handlers.auto_fix_handler import AutoFixHandler
 from app.commands.handlers.ask_handler import AskHandler
 from app.integrations.github_client import GitHubClient
 from app.integrations.gemini_client import GeminiClient
@@ -112,6 +113,13 @@ def initialize_router() -> CommandRouter:
         command="fix-security-issues",
         agent=SecurityFixHandler(),
         pattern=r"^/?fix-security-issues\b",
+    )
+
+    # Auto-fix command - find ALL issues (security, bugs, perf, quality) + fixes
+    router.register(
+        command="auto-fix",
+        agent=AutoFixHandler(),
+        pattern=r"^/?auto-fix\b",
     )
 
     # Ask command - free-form Q&A about the PR diff

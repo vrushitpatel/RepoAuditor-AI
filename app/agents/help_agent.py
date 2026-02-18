@@ -32,7 +32,7 @@ class HelpAgent(BaseAgent):
             return AgentResponse(
                 success=True,
                 message=help_message,
-                metadata={"command_count": 8},  # 8 commands total
+                metadata={"command_count": 9},  # 9 commands total
             )
 
         except Exception as e:
@@ -65,6 +65,10 @@ COMMANDS:
 
   /generate-ci [type]         Generate CI/CD workflow configuration
                              Types: all, test, lint, build, deploy
+
+  /auto-fix                   Find ALL issues and get a concrete fix for each one
+                             Covers: security, bugs, logic errors, performance,
+                             and best practices — same scope as /review but with fixes
 
   /fix-security-issues        Scan PR for security vulnerabilities and get concrete fixes
                              Finds: SQL injection, XSS, hardcoded secrets, command

@@ -358,35 +358,6 @@ async def post_review_node(state: WorkflowState) -> WorkflowState:
             installation_id=installation_id
         )
 
-        # Update commit status
-        commit_sha = state["pr_data"].get("commit_sha")
-        if commit_sha:
-            try:
-                # Determine status based on findings
-                has_critical = state["metadata"].get("has_critical", False)
-                has_high = state["metadata"].get("has_high", False)
-
-                if has_critical:
-                    status_state = "failure"
-                    description = "Critical issues found - review required"
-                elif has_high:
-                    status_state = "error"
-                    description = "High severity issues found"
-                else:
-                    status_state = "success"
-                    description = "Code review completed - no critical issues"
-
-                github_client.update_commit_status(
-                    repo_name=repo_name,
-                    sha=commit_sha,
-                    state=status_state,
-                    description=description,
-                    installation_id=installation_id,
-                    context="RepoAuditor AI / Code Review"
-                )
-            except Exception as e:
-                logger.warning(f"Failed to update commit status: {e}")
-
         state = update_state(state, current_step="review_posted")
 
         logger.info(f"Review posted successfully")

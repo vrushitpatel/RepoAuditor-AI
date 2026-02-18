@@ -49,6 +49,7 @@ Type these commands in any PR comment to trigger on-demand analysis:
 | `/explain <file>:<target>` | Explain a function or class | `/explain app/main.py:MyClass` |
 | `/generate-ci` | Generate a full GitHub Actions workflow | `/generate-ci` |
 | `/generate-ci <type>` | Generate a specific workflow type | `/generate-ci test` |
+| `/auto-fix` | Find ALL issues (security, bugs, performance, quality) and get a fix for each | `/auto-fix` |
 | `/fix-security-issues` | Scan for security vulnerabilities and get concrete fixes | `/fix-security-issues` |
 | `/jira` | Create a JIRA ticket for the top finding | `/jira` |
 | `/jira <options>` | Create a ticket with custom options | `/jira #2 TECH P1` |
